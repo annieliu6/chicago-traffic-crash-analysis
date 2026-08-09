@@ -160,7 +160,7 @@ This graph only shows lighting conditions with more than 500 reported crashes (w
 crashes |>
   group_by(first_crash_type) |>
   summarise(n = n(), injury_rate = mean(injury_crash) * 100, .groups = "drop") |>
-  filter(crashes >= 500) |>
+  filter(n >= 500) |>
   ggplot(aes(reorder(first_crash_type, injury_rate), injury_rate)) +
   geom_col() +
   coord_flip() +
