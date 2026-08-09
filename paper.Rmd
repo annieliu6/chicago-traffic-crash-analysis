@@ -1,0 +1,200 @@
+---
+title: "Chicago Traffic Crash Injuries (2021-2025)"
+author: "Zhiyou Liu"
+output: html_document
+date: "2026-08-08"
+---
+
+```{r setup, include=FALSE, warning=FALSE, message=FALSE}
+library(tidyverse)
+library(lubridate)
+
+crashes <- read_csv("Traffic_Crashes.csv", show_col_types = FALSE) |>
+  rename_with(tolower) |>
+  select(
+    crash_date,
+    posted_speed_limit,
+    weather_condition,
+    lighting_condition,
+    first_crash_type,
+    injuries_total,
+    crash_hour
+  ) |>
+  mutate(
+    crash_date = mdy_hms(crash_date),
+    injury_crash = injuries_total > 0,
+  ) |>
+  filter(
+    year(crash_date) >= 2021,
+    year(crash_date) <= 2025,
+    !is.na(injuries_total)
+  )
+```
+
+# Abstract
+
+This project looks at Chicago traffic crashes from 2021 to 2025 and studies whether weather, lighting, time of day, speed limit, and crash type are related to whether a crash causes an injury. The data came from the City of Chicago's Traffic Crashes dataset. I created a binary outcome for whether each crash had at least one injury. I used visualizations to compare injury rates across the selected variables, and a logistic regression model to study their relationships with injury rate. About 547,840 crashes were included in the analysis, and about 85,477 involved at least one injury. All five predictors were significant overall. Crash type had the strongest relationship with injury risk, especially for pedestrian and pedalcyclist crashes. Higher speed limits and worse sight (such as darkness and fog) were also linked to higher injury rates. The results only suggest association, not cause and effect.
+
+# Introduction
+
+Traffic crash is an important public safety issue because some only result in property damage while some cause injuries to people. Understanding which characteristics are associated with injury can help describe patterns in how severe a crash would be.
+
+The research question for this project is:
+
+**How are weather, lighting, time of day, speed limit, and crash type related to whether a Chicago traffic crash causes an injury?**
+
+The goal is to compare injury rates across these conditions and use logistic regression to study their relationships with injury.
+
+# Data
+
+The data come from the **City of Chicago Traffic Crashes - Crashes** dataset. Each row represents one reported traffic crash.
+
+This analysis uses crashes from **2021 through 2025**. The selected variables are:
+
+- `injury_crash`: whether any injury occurred
+- `posted_speed_limit`: posted speed limit
+- `crash_hour`: hour of the crash
+- `weather_condition`: recorded weather condition
+- `lighting_condition`: recorded lighting condition
+- `first_crash_type`: type of first collision
+
+Some limitations of the data are that it only includes reported crashes, and some crash details may contain reporting error. The dataset is also very large, so even fairly small relationships can become statistically significant, even if the variable may not have a large practical effect.
+
+```{r}
+crashes |>
+  summarise(
+    total_crashes = n(),
+    injury_crashes = sum(injury_crash),
+    injury_rate = round(mean(injury_crash) * 100, 1)
+  ) 
+```
+
+# Methods
+
+The data were cleaned by changing column names to lowercase, selecting the variables needed for the analysis, converting crash dates to date-time values, keeping only crashes from 2021 through 2025, and removing rows with missing injury totals.
+
+The binary outcome `injury_crash` variable:
+
+```{r}
+crashes |>
+  count(injury_crash)
+```
+
+Graphs and visualizations were used to compare injury rates by hour, weather, lighting, speed limit, and crash type.
+
+A logistic regression model was then fitted since the outcome has two categories: injury and no injury.
+
+```{r}
+model <- glm(
+  injury_crash ~ posted_speed_limit + crash_hour +
+    weather_condition + lighting_condition + first_crash_type,
+  data = crashes, family = binomial
+)
+
+summary(model)
+```
+
+# Results
+
+## Injury Rate by Hour
+
+```{r, echo=FALSE}
+crashes |>
+  group_by(crash_hour) |>
+  summarise(injury_rate = mean(injury_crash) * 100, .groups = "drop") |>
+  ggplot(aes(crash_hour, injury_rate)) +
+  geom_line() +
+  geom_point() +
+  labs(title = "Injury Rate by Hour of Day", x = "Hour of Day", y = "Injury Rate %")
+```
+
+Injury rates are visibly much higher during dark hours, highest past midnight.
+
+## Injury Rate by Speed Limit
+
+```{r, echo=FALSE}
+crashes |>
+  group_by(posted_speed_limit) |>
+  summarise(n = n(), injury_rate = mean(injury_crash) * 100, .groups = "drop") |>
+  filter(n >= 500) |>
+  ggplot(aes(posted_speed_limit, injury_rate)) +
+  geom_line() +
+  geom_point() +
+  labs(title = "Injury Rate by Posted Speed Limit", x = "Posted Speed Limit", y = "Injury Rate %")
+```
+
+This graph only shows speed limit values with more than 500 reported crashes. The general trend is that as speed limit increases, injury rates increase drastically. From a speed limit of 20 mph to 40 mph, the injury rate increased more than twice as much.
+
+## Injury Rate by Weather
+
+```{r, echo=FALSE}
+crashes |>
+  group_by(weather_condition) |>
+  summarise(n = n(), injury_rate = mean(injury_crash) * 100, .groups = "drop") |>
+  filter(n >= 500) |>
+  ggplot(aes(reorder(weather_condition, injury_rate), injury_rate)) +
+  geom_col() +
+  coord_flip() +
+  labs(title = "Injury Rate by Weather Condition", x = "Weather Condition", y = "Injury Rate %")
+```
+
+This graph only shows weather conditions with more than 500 reported crashes. Weather was statistically significant overall in the logistic regression model, but none of the individual weather levels were significantly different from the reference weather level.
+
+## Injury Rate by Lighting
+
+```{r, echo=FALSE}
+crashes |>
+  group_by(lighting_condition) |>
+  summarise(n = n(), injury_rate = mean(injury_crash) * 100, .groups = "drop") |>
+  ggplot(aes(reorder(lighting_condition, injury_rate), injury_rate)) +
+  geom_col() +
+  coord_flip() +
+  labs(title = "Injury Rate by Lighting Condition", x = "Lighting Condition", y = "Injury Rate %")
+```
+
+This graph only shows lighting conditions with more than 500 reported crashes (which happens to be all lighting groups). Lighting condition was significantly related to injury status overall. Some lighting levels were statistically significant while others were not.
+
+## Injury Rate by Crash Type
+
+```{r, echo=FALSE}
+crashes |>
+  group_by(first_crash_type) |>
+  summarise(n = n(), injury_rate = mean(injury_crash) * 100, .groups = "drop") |>
+  filter(crashes >= 500) |>
+  ggplot(aes(reorder(first_crash_type, injury_rate), injury_rate)) +
+  geom_col() +
+  coord_flip() +
+  labs(title = "Injury Rate by Crash Type", x = "Crash Type", y = "Injury Rate %")
+```
+
+This graph only shows crash types with more than 500 reported crashes. Crash type showed the strongest relationship with injury. Pedestrian and pedalcyclist crashes had especially high injury rates compared with the model's reference crash type.
+
+## Logistic Regression
+
+```{r}
+drop1(model, test = "Chisq")
+```
+
+All five predictors were statistically significant overall. Crash type showed the most significance since it had the largest likelihood-ratio test statistic by far, then speed limit and lighting condition. Weather and crash hour contribute less but still significant.
+
+# Discussion
+
+The results show that injury risk is not evenly distributed across crash conditions. Crash type was the strongest predictor in the model. Pedestrian and pedalcyclist crashes were especially likely to involve injuries. Higher posted speed limits were also associated with higher injury rates.
+
+Lighting, weather, and crash hour were statistically significant overall, but their relationships were not as strong. Because the dataset contains a very large number of crashes, even small effects can become statistically significant, so the strength of the relationships are more important than just statistical significance.
+
+It is interesting that the highest injury rates are usually not caused by worse driving conditions, such as total darkness and blowing snow. This makes sense since these conditions would lead to less cars on the road, slower driving speed, and more careful drivers. Injury rates seem to be higher under conditions that make it harder to see, but not perceived as dangerous.
+
+# Limitations
+
+The dataset only includes reported crashes, so unreported crashes are not represented. Some variables like weather and lighting conditions are recorded by officers and may contain reporting errors. The analysis also does not include every possible factor related to injury, such as vehicle type and driver behavior or information. Also the study results only suggest association, not cause and effect.
+
+# Conclusion
+
+Out of the 5 selected variables, crash type had the strongest relationship with whether a Chicago traffic crash caused an injury. Pedestrian and pedalcyclist crashes showed especially high injury rates. Higher posted speed limits were also associated with higher injury rates. Lighting, weather, and crash hour showed smaller but statistically significant overall relationships, suggesting that worse driving sight (darkness, fog, etc.) is related to higher injury rates.
+
+Future analyses could consider vehicle type, city/community area, and how severe the injury was, instead of only injury vs. no injury.
+
+# References
+
+City of Chicago. **Traffic Crashes - Crashes.** Chicago Data Portal.
