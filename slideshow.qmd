@@ -1,0 +1,227 @@
+---
+title: "Chicago Traffic Crash Injuries (2021-2025)"
+author: "Zhiyou Liu"
+date: "2026-08-08"
+course: "STAT 385 - Statistics Programming Methods"
+format: revealjs
+editor: visual
+---
+
+```{r}
+#| include: false
+
+library(tidyverse)
+library(lubridate)
+
+crashes <- read_csv("Traffic_Crashes.csv", show_col_types = FALSE) |>
+  rename_with(tolower) |>
+  select(
+    crash_date,
+    posted_speed_limit,
+    weather_condition,
+    lighting_condition,
+    first_crash_type,
+    injuries_total,
+    crash_hour
+  ) |>
+  mutate(
+    crash_date = mdy_hms(crash_date),
+    injury_crash = injuries_total > 0,
+    speed_group = floor(posted_speed_limit / 5) * 5
+  ) |>
+  filter(
+    year(crash_date) >= 2021,
+    year(crash_date) <= 2025,
+    !is.na(injuries_total)
+  )
+```
+
+## Motivation
+
+Traffic crash is an important public safety issue. People I know were recently involved in a crash. Luckily there were no injuries.
+
+This project studies which crash conditions are related to crashes that lead to injuries in Chicago.
+
+## Research Question
+
+How are weather, lighting, time of day, speed limit, and crash type related to whether a crash causes an injury?
+
+## Data Source
+
+Source: Chicago Data Portal
+
+Dataset: Traffic Crashes - Crashes
+
+Years used: 2021–2025
+
+## Variables Used
+
+Outcome:
+
+-   `injury_crash`: whether the crash caused any injury
+
+Predictors:
+
+-   Weather
+-   Lighting
+-   Crash hour
+-   Speed limit (in groups of 5 mph)
+-   Crash type
+
+## Data Size
+
+```{r}
+crashes |>
+  summarise(
+    total_crashes = n(),
+    variables_used = ncol(crashes)
+  )
+```
+
+## Data Cleaning
+
+Data cleaning steps:
+
+-   Change column names to lowercase
+-   Keep only the selected variables
+-   Filter only dates in 2021–2025
+-   Remove crashes with missing injury information
+-   Create `injury_crash`
+-   For visualizations, only display groups with more than 500 crashes (except crash hour)
+
+## Overall Injury Results
+
+```{r}
+crashes |>
+  summarise(
+    total_crashes = n(),
+    injury_crashes = sum(injury_crash),
+    injury_rate = round(mean(injury_crash) * 100, 1)
+  )
+```
+
+## Injury Rate by Hour
+
+```{r}
+crashes |>
+  group_by(crash_hour) |>
+  summarise(injury_rate = mean(injury_crash) * 100, .groups = "drop") |>
+  ggplot(aes(crash_hour, injury_rate)) +
+  geom_line() +
+  geom_point() +
+  labs(
+    title = "Injury Rate by Hour of Day",
+    x = "Hour of Day", y = "Injury Rate %"
+  )
+```
+
+## Injury Rate by Speed Limit
+
+```{r}
+crashes |>
+  group_by(posted_speed_limit) |>
+  summarise(n = n(), injury_rate = mean(injury_crash) * 100, .groups = "drop") |>
+  filter(n >= 500) |>
+  ggplot(aes(posted_speed_limit, injury_rate)) +
+  geom_line() +
+  geom_point() +
+  labs(
+    title = "Injury Rate by Posted Speed Limit (With 500+ Crashes)",
+    x = "Posted Speed Limit", y = "Injury Rate %"
+  )
+```
+
+## Injury Rate by Weather
+
+```{r}
+crashes |>
+  group_by(weather_condition) |>
+  summarise(n = n(), injury_rate = mean(injury_crash) * 100, .groups = "drop") |>
+  filter(n >= 500) |>
+  ggplot(aes(reorder(weather_condition, injury_rate), injury_rate)) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    title = "Injury Rate by Weather Condition (With 500+ Crashes)",
+    x = "Weather Condition", y = "Injury Rate %"
+  )
+```
+
+## Injury Rate by Lighting
+
+```{r}
+crashes |>
+  group_by(lighting_condition) |>
+  summarise(n = n(), injury_rate = mean(injury_crash) * 100, .groups = "drop") |>
+  filter(n >= 500) |>
+  ggplot(aes(reorder(lighting_condition, injury_rate), injury_rate)) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    title = "Injury Rate by Lighting Condition (With 500+ Crashes)",
+    x = "Lighting Condition", y = "Injury Rate %"
+  )
+```
+
+## Injury Rate by Crash Type
+
+```{r}
+crashes |>
+  group_by(first_crash_type) |>
+  summarise(n = n(), injury_rate = mean(injury_crash) * 100, .groups = "drop") |>
+  filter(n >= 500) |>
+  ggplot(aes(reorder(first_crash_type, injury_rate), injury_rate)) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    title = "Injury Rate by Crash Type (With 500+ Crashes)",
+    x = "Crash Type", y = "Injury Rate %"
+  )
+```
+
+## Simple Model
+
+```{r}
+model <- glm(
+  injury_crash ~ posted_speed_limit + crash_hour + weather_condition +
+    lighting_condition + first_crash_type,
+  data = crashes, family = binomial
+)
+
+summary(model)
+```
+
+## Single Level Deletions
+
+```{r}
+drop1(model, test = "Chisq")
+```
+
+## Key Findings
+
+-   Injury crashes is only a small percentage of all crashes.
+-   Most predictor levels are statistically significant, but all of the individual weather levels and one lighting level are not significant (p \> 0.1).
+-   Using single level deletions, all 5 predictors are statistically significant (p \< 0.001). Crash type had the strongest relationship since it has the largest likelihood-ratio test statistic; the least strongest significance are weather and crash hour.
+-   Weather is significant overall, even though no individual weather level was significantly different from the reference level.
+
+## Limitations
+
+-   The data only includes reported crashes.
+-   Some crash details are recorded by officers and may contain reporting error.
+-   The dataset contains over 547,000 crashes, so even fairly small relationships can become statistically significant, even if the variable may not have a large practical effect.
+-   The results show relationships, not proof of causation.
+
+## Conclusion
+
+Crash type had the strongest relationship with injury risk. Crashes that involve pedestrians and pedalcyclists have highest injury rate.
+
+Hours of the day, lighting, and weather are also significant, dark hours and worse sighting have higher injury rates. Speed limit is also a significant factor, with injury rate increasing as speed limit increases.
+
+## Future Work
+
+Future analysis could include:
+
+-   Community area
+-   Vehicle type
+-   How severe the injury was
+-   More advanced prediction models
