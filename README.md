@@ -1,5 +1,7 @@
 # Chicago Traffic Crash Injury Analysis (2021–2025)
 
+Course: STAT 385 | University of Illinois Urbana-Champaign | Summer 2026
+
 ## Project Overview
 
 This project examines factors associated with traffic crash injuries in Chicago using publicly available data from the Chicago Data Portal. The goal is to understand how weather, lighting, time of day, posted speed limit, and crash type are related to whether a crash results in an injury.
